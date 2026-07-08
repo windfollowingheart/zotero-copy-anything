@@ -11,4 +11,5 @@ item-section-example2-button-tooltip =
 item-info-row-example-label = Example Row
 
 
-zotero-copy-anything-tab-label = Zotero Copy Anything
+zotero-copy-anything-tab-label = Copy
+    .label = Copy

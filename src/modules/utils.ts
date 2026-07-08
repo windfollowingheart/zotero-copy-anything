@@ -1,34 +1,51 @@
 import { getPref } from "../utils/prefs";
 
+function showCopyResult(text: string, type: "success" | "error" = "success") {
+  new ztoolkit.ProgressWindow(addon.data.config.addonName)
+    .createLine({
+      text,
+      type,
+      progress: 100,
+    })
+    .show();
+}
+
+async function runProcess(path: string, args: string[]) {
+  try {
+    const result = await Zotero.Utilities.Internal.exec(path, args);
+    if (result === true) {
+      return true;
+    }
+    console.log(`Execute failed: ${path}`, result);
+    return false;
+  } catch (error) {
+    console.log(`Execute failed: ${path}`, error);
+    return false;
+  }
+}
+
 async function copyFiles(filePaths: string[]) {
+  if (filePaths.length === 0) {
+    showCopyResult("❌ Copy Failed! No local attachment files found.", "error");
+    return false;
+  }
+
   const binaryFileInfo = await getBinaryFilePath();
   if (!binaryFileInfo.isExist) {
-    new ztoolkit.ProgressWindow(addon.data.config.addonName)
-      .createLine({
-        text: "❌ Copy Failed! Please download the binary file first.",
-        type: "error",
-        progress: 100,
-      })
-      .show();
+    showCopyResult(
+      "❌ Copy Failed! Please download the binary file first.",
+      "error",
+    );
+    return false;
   }
   const binaryFilePath = binaryFileInfo.saveFilePath;
 
-  if (await Zotero.Utilities.Internal.exec(binaryFilePath, filePaths)) {
-    new ztoolkit.ProgressWindow(addon.data.config.addonName)
-      .createLine({
-        text: "✅ Copied Successfully!",
-        type: "success",
-        progress: 100,
-      })
-      .show();
+  if (await runProcess(binaryFilePath, filePaths)) {
+    showCopyResult("✅ Copied Successfully!");
+    return true;
   } else {
-    new ztoolkit.ProgressWindow(addon.data.config.addonName)
-      .createLine({
-        text: "❌ Copy Failed!",
-        type: "error",
-        progress: 100,
-      })
-      .show();
+    showCopyResult("❌ Copy Failed!", "error");
+    return false;
   }
 }
 
@@ -51,9 +68,8 @@ async function getBinaryFilePath(): Promise<BinaryFileInfo> {
       "https://gitee.com/windheartyolo/zotero-copy-anything/releases/download/binary/copyfiles.exe";
     saveFilePath = PathUtils.join(saveDir, "copyfiles.exe");
   } else if (Zotero.isMac) {
-    downloadUrl =
-      "https://gitee.com/windheartyolo/zotero-copy-anything/releases/download/binary/copyfiles-mac";
-    saveFilePath = PathUtils.join(saveDir, "copyfiles-mac");
+    downloadUrl = `${rootURI}content/bin/copyfiles-mac.bin`;
+    saveFilePath = PathUtils.join(saveDir, "copyfiles-mac-universal");
   } else if (Zotero.isLinux) {
     downloadUrl =
       "https://gitee.com/windheartyolo/zotero-copy-anything/releases/download/binary/copyfiles-linux";
@@ -84,6 +100,15 @@ async function downloadBinaryFile(): Promise<boolean> {
 
   const arrayBuffer = await response.arrayBuffer();
   const uint8Array = new Uint8Array(arrayBuffer);
+  const saveDir = PathUtils.parent(saveFilePath);
+  if (!saveDir) {
+    console.log("Failed to resolve binary save directory");
+    return false;
+  }
+  await IOUtils.makeDirectory(saveDir, {
+    createAncestors: true,
+    ignoreExisting: true,
+  });
   if (await IOUtils.write(saveFilePath, uint8Array)) {
     if (Zotero.isMac || Zotero.isLinux) {
       const chmodPaths = ["/bin/chmod", "/usr/sbin/chmod", "/usr/bin/chmod"];
@@ -99,12 +124,7 @@ async function downloadBinaryFile(): Promise<boolean> {
         return false;
       }
       console.log(`Set binary file permission by ${chmodPath}`);
-      if (
-        !(await Zotero.Utilities.Internal.exec(chmodPath, [
-          "777",
-          saveFilePath,
-        ]))
-      ) {
+      if (!(await runProcess(chmodPath, ["755", saveFilePath]))) {
         console.log("Set binary file permission failed");
         return false;
       }
@@ -133,13 +153,8 @@ async function copyFilesByExternalExtension(filePaths: string[]) {
   );
   console.log(targetPath);
   if (!(await IOUtils.exists(targetPath))) {
-    new ztoolkit.ProgressWindow(addon.data.config.addonName)
-      .createLine({
-        text: "❌ Copy Failed!",
-        type: "error",
-        progress: 100,
-      })
-      .show();
+    showCopyResult("❌ Copy Failed!", "error");
+    return;
   }
   const config = await IOUtils.readJSON(targetPath);
   console.log(config);
@@ -148,13 +163,7 @@ async function copyFilesByExternalExtension(filePaths: string[]) {
   console.log(port);
   if (!port) {
     console.log("Port not found");
-    new ztoolkit.ProgressWindow(addon.data.config.addonName)
-      .createLine({
-        text: "❌ Copy Failed!",
-        type: "error",
-        progress: 100,
-      })
-      .show();
+    showCopyResult("❌ Copy Failed!", "error");
     return;
   }
   try {
@@ -171,33 +180,25 @@ async function copyFilesByExternalExtension(filePaths: string[]) {
 
     if (!response.ok) {
       console.log("Copy files failed");
-      new ztoolkit.ProgressWindow(addon.data.config.addonName)
-        .createLine({
-          text: "❌ Copy Failed!",
-          type: "error",
-          progress: 100,
-        })
-        .show();
+      showCopyResult("❌ Copy Failed!", "error");
       return;
     }
     console.log(await response.json());
 
-    new ztoolkit.ProgressWindow(addon.data.config.addonName)
-      .createLine({
-        text: "✅ Copy Success!",
-        type: "success",
-        progress: 100,
-      })
-      .show();
+    showCopyResult("✅ Copy Success!");
   } catch (error) {
     console.log("Copy files failed", error);
-    new ztoolkit.ProgressWindow(addon.data.config.addonName)
-      .createLine({
-        text: "❌ Copy Failed!",
-        type: "error",
-        progress: 100,
-      })
-      .show();
+    showCopyResult("❌ Copy Failed!", "error");
+  }
+}
+
+function getLocalAttachmentPath(item: Zotero.Item) {
+  try {
+    const path = item.getFilePath();
+    return typeof path === "string" && path.length > 0 ? path : undefined;
+  } catch (error) {
+    console.log("Failed to get attachment path", item.id, error);
+    return undefined;
   }
 }
 
@@ -205,13 +206,19 @@ async function copyItems(items: Zotero.Item[]) {
   const copyList: string[] = [];
   for (const item of items) {
     if (item.isAttachment()) {
-      copyList.push(item.getFilePath() as string);
+      const path = getLocalAttachmentPath(item);
+      if (path) {
+        copyList.push(path);
+      }
     } else {
       const attachmentIds = item.getAttachments();
       for (const attachmentId of attachmentIds) {
         const attachmentItem = Zotero.Items.get(attachmentId);
         if (attachmentItem.isAttachment()) {
-          copyList.push(attachmentItem.getFilePath() as string);
+          const path = getLocalAttachmentPath(attachmentItem);
+          if (path) {
+            copyList.push(path);
+          }
         }
       }
     }
@@ -219,7 +226,7 @@ async function copyItems(items: Zotero.Item[]) {
   // console.log(copyList);
   // 过滤掉不是.pdf的
   // const pdfList = copyList.filter((item) => item.endsWith(".pdf"));
-  const pdfList = copyList;
+  const pdfList = Array.from(new Set(copyList));
   // 判断文件是否在本地存在
   const existList = (
     await Promise.all(

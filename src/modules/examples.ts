@@ -91,14 +91,11 @@ export class KeyExampleFactory {
         getPref("enable-copy-shortcut")
       ) {
         // 优先尝试复制当前阅读器的pdf
-        const Zotero_Tabs = ztoolkit.getGlobal("Zotero_Tabs");
-        if (Zotero.Reader.getByTabID(Zotero_Tabs.selectedID)) {
-          const item = Zotero.Reader.getByTabID(Zotero_Tabs.selectedID)._item;
-          if (item) {
-            console.log("copy reader pdf !!!");
-            await copyItems([item]);
-            return;
-          }
+        const item = getActiveReaderItem();
+        if (item) {
+          console.log("copy reader pdf !!!");
+          await copyItems([item]);
+          return;
         }
 
         const ZoteroPane = ztoolkit.getGlobal("ZoteroPane");
@@ -155,40 +152,58 @@ export class UIExampleFactory {
   }
 
   static registerRightClickReadViewer() {
-    Zotero.Reader.registerEventListener(
-      "createViewContextMenu",
-      (event: any) => {
-        console.log(event);
-        const { append } = event;
+    this.registerReaderTabMenu();
 
-        append({
-          label: getString("zotero-copy-anything-read-viewer-label"),
-          // label: "helo",
-          onCommand: async () => {
-            const Zotero_Tabs = ztoolkit.getGlobal("Zotero_Tabs");
-            const item = Zotero.Reader.getByTabID(Zotero_Tabs.selectedID)._item;
-            await copyItems([item]);
-          },
-        });
-      },
-      config.addonID,
-    );
+    if (Zotero.Reader?.registerEventListener) {
+      try {
+        Zotero.Reader.registerEventListener(
+          "createViewContextMenu",
+          (event: any) => {
+            console.log(event);
+            const { append } = event;
+            const item = getReaderItem(event.reader);
 
-    Zotero.MenuManager.registerMenu({
-      menuID: "your-menu",
-      pluginID: config.addonID,
-      target: "main/tab",
-      menus: [
-        {
-          menuType: "menuitem",
-          l10nID: getLocaleID("zotero-copy-anything-tab-label"),
-          onCommand: async (event, context) => {
-            const items = context.items;
-            await copyItems(items);
+            append({
+              label: getString("zotero-copy-anything-read-viewer-label"),
+              onCommand: async () => {
+                const itemToCopy = item || getActiveReaderItem();
+                if (itemToCopy) {
+                  await copyItems([itemToCopy]);
+                }
+              },
+            });
           },
-        },
-      ],
-    });
+          config.addonID,
+        );
+      } catch (error) {
+        console.log("Failed to register reader context menu", error);
+      }
+    } else {
+      console.log("Zotero.Reader.registerEventListener is not available");
+    }
+  }
+
+  private static registerReaderTabMenu() {
+    try {
+      const registeredMenuID = Zotero.MenuManager.registerMenu({
+        menuID: `${config.addonRef}-reader-tab-copy`,
+        pluginID: config.addonID,
+        target: "main/tab",
+        menus: [
+          {
+            menuType: "menuitem",
+            l10nID: getLocaleID("zotero-copy-anything-tab-label"),
+            enableForTabTypes: ["reader/*"],
+            onCommand: async (event, context) => {
+              await copyItemsFromMenuContext(context);
+            },
+          },
+        ],
+      });
+      console.log("Registered reader tab menu", registeredMenuID);
+    } catch (error) {
+      console.log("Failed to register reader tab menu", error);
+    }
   }
 
   @example
@@ -406,6 +421,59 @@ export class UIExampleFactory {
         },
       ],
     });
+  }
+}
+
+async function copyItemsFromMenuContext(context: any) {
+  const items = Array.isArray(context?.items) ? context.items : [];
+  if (items.length > 0) {
+    await copyItems(items);
+    return;
+  }
+
+  const item = getReaderItemByTabID(context?.tabID) || getActiveReaderItem();
+  if (item) {
+    await copyItems([item]);
+  }
+}
+
+function getReaderItemByTabID(tabID?: string) {
+  try {
+    const reader = tabID ? Zotero.Reader?.getByTabID?.(tabID) : null;
+    return getReaderItem(reader);
+  } catch (error) {
+    console.log("Failed to get reader item by tab ID", error);
+    return undefined;
+  }
+}
+
+function getReaderItem(reader: any) {
+  try {
+    if (!reader) {
+      return undefined;
+    }
+
+    const readerAny = reader as any;
+    const item =
+      readerAny._item ||
+      (readerAny.itemID ? Zotero.Items.get(readerAny.itemID) : undefined) ||
+      (readerAny._itemID ? Zotero.Items.get(readerAny._itemID) : undefined);
+    return item && typeof item.isAttachment === "function"
+      ? (item as Zotero.Item)
+      : undefined;
+  } catch (error) {
+    console.log("Failed to get reader item", error);
+    return undefined;
+  }
+}
+
+function getActiveReaderItem() {
+  try {
+    const Zotero_Tabs = ztoolkit.getGlobal("Zotero_Tabs");
+    return getReaderItemByTabID(Zotero_Tabs?.selectedID);
+  } catch (error) {
+    console.log("Failed to get active reader item", error);
+    return undefined;
   }
 }
 
