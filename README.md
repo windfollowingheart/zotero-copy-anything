@@ -43,7 +43,9 @@ This shortcut can only copy selected items.
 
 ## Download Binary File.
 
-The plugin requires binary files to run, which need to be downloaded from the internet. If the download fails, you can also manually download and place them in the specified directory. Then restart Zotero.
+On Windows and Linux, the plugin requires binary files to run, which need to be downloaded from the internet. If the download fails, you can also manually download and place them in the specified directory. Then restart Zotero.
+
+On macOS, the plugin ships a universal helper binary to copy file references to the clipboard. The legacy downloaded `copyfiles-mac` binary is no longer required, which avoids Apple Silicon compatibility issues when Rosetta is not installed.
 
 ### Get the specified directory
 
@@ -58,7 +60,6 @@ if the directory: `zotero-copy-anything` does not exist, create it.
 ### Binary file download links
 
 - Windows: [windows](https://gitee.com/windheartyolo/zotero-copy-anything/releases/download/binary/copyfiles.exe)
-- MacOS: [macos](https://gitee.com/windheartyolo/zotero-copy-anything/releases/download/binary/copyfiles-mac)
 - Linux: [linux](https://gitee.com/windheartyolo/zotero-copy-anything/releases/download/binary/copyfiles-linux)
 
 # Support Platform
